@@ -1,32 +1,37 @@
 name: Build Fila CAF
-
 # Upstream CI uses a self-hosted xcode-27 runner, which never picks up a fork.
 # This build runs on a GitHub-hosted macOS runner instead.
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   deb:
     runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-
-      # The patch is inlined (base64) in this script: apply patch, build, and
-      # package both the roothide and the rootless .deb.
+      # The patch is inlined (base64) in the script committed beside it: apply
+      # the patch, build, and package both the roothide and the rootless .deb.
+      # The script is read from this checkout, not fetched at run time — a
+      # build must not take its instructions from a URL that can change or
+      # vanish, and a reviewer must be able to read what it will run.
       - name: Build, package
         run: |
           set -euo pipefail
-          curl -fsSL "https://aka.doubaocdn.com/s/SkmEIdN36P" -o /tmp/build.sh
-          bash /tmp/build.sh
-
+          bash Scripts/build-deb-caf.sh
+      # One flavour is not the deliverable: the roothide .deb is worthless
+      # without the rootless one, so a run that packaged only one of them
+      # fails here rather than uploading half a result.
+      - name: Expect both flavours
+        run: |
+          set -euo pipefail
+          for arch in arm64 arm64e; do
+            ls -l build/Packages/*"$arch".deb
+          done
       - name: Upload deb
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: fila-caf-deb
           path: build/Packages/*.deb
-          if-no-files-found: warn
+          if-no-files-found: error
